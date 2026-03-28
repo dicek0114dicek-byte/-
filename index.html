@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>期限切れチケット管理 | BUG</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=DM+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #f4f3ef;
+    --surface: #ffffff;
+    --border: #e2e0d8;
+    --text: #1a1a18;
+    --text-muted: #7a7870;
+    --accent: #2d5a3d;
+    --accent-light: #e8f0eb;
+    --danger: #c0392b;
+    --danger-light: #fdf0ee;
+    --mono: 'DM Mono', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Noto Sans JP', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 14px;
+  }
+
+  header {
+    background: var(--accent);
+    padding: 0 2rem;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  header .logo {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 500;
+    color: #fff;
+    letter-spacing: 0.05em;
+  }
+
+  header .subtitle {
+    font-size: 12px;
+    color: rgba(255,255,255,0.65);
+    letter-spacing: 0.05em;
+  }
+
+  .main { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem; }
+
+  /* Upload */
+  .upload-section { margin-bottom: 2rem; }
+
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 2rem;
+    text-align: center;
+    cursor: pointer;
+    background: var(--surface);
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: var(--accent-light); }
+
+  .upload-icon {
+    width: 40px; height: 40px;
+    background: var(--accent-light);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 0.75rem;
+    font-size: 18px;
+  }
+
+  .upload-title { font-size: 15px; font-weight: 500; margin-bottom: 4px; color: var(--text); }
+  .upload-hint { font-size: 12px; color: var(--text-muted); }
+
+  .how-to {
+    background: var(--accent-light);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    margin-top: 1rem;
+    display: flex;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+  }
+
+  .step {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--accent);
+    flex: 1;
+    min-width: 180px;
+  }
+
+  .step-num {
+    background: var(--accent);
+    color: #fff;
+    border-radius: 50%;
+    width: 18px; height: 18px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  /* File tags */
+  .file-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 0.75rem; }
+  .file-tag {
+    font-size: 11px;
+    font-family: var(--mono);
+    padding: 3px 10px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    display: flex; align-items: center; gap: 5px;
+  }
+  .tag-dot { width: 7px; height: 7px; border-radius: 50%; }
+
+  /* Period selector */
+  .period-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+  }
+
+  .period-label { font-size: 12px; color: var(--text-muted); }
+
+  .period-btn {
+    font-size: 12px;
+    padding: 5px 14px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    cursor: pointer;
+    font-family: 'Noto Sans JP', sans-serif;
+    transition: all 0.15s;
+  }
+
+  .period-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  /* Metrics */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0,1fr));
+    gap: 12px;
+    margin-bottom: 1.5rem;
+  }
+
+  .metric {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+  }
+
+  .metric-label { font-size: 11px; color: var(--text-muted); margin-bottom: 6px; letter-spacing: 0.03em; }
+  .metric-value { font-family: var(--mono); font-size: 22px; font-weight: 500; color: var(--text); }
+  .metric-value.profit { color: var(--accent); }
+  .metric-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+  /* Charts */
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 1.5rem; }
+
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+  }
+
+  .chart-title { font-size: 12px; font-weight: 500; color: var(--text-muted); margin-bottom: 1rem; letter-spacing: 0.03em; text-transform: uppercase; }
+
+  /* Table card */
+  .table-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .table-header {
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .tabs { display: flex; gap: 4px; }
+
+  .tab {
+    font-size: 12px;
+    padding: 5px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-family: 'Noto Sans JP', sans-serif;
+    transition: all 0.15s;
+  }
+
+  .tab.active { background: var(--text); color: #fff; border-color: var(--text); }
+
+  .filter-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .filter-select {
+    font-size: 12px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif;
+    cursor: pointer;
+  }
+
+  .table-wrap { overflow-x: auto; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    padding: 10px 12px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    letter-spacing: 0.03em;
+    background: var(--bg);
+  }
+  td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--bg); }
+
+  .badge-danger {
+    display: inline-block;
+    font-size: 11px;
+    font-family: var(--mono);
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--danger-light);
+    color: var(--danger);
+    font-weight: 500;
+  }
+
+  .badge-neutral {
+    display: inline-block;
+    font-size: 11px;
+    font-family: var(--mono);
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--text-muted);
+  }
+
+  .store-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+
+  .profit-cell { font-family: var(--mono); font-weight: 500; color: var(--accent); }
+
+  .empty-state {
+    text-align: center;
+    padding: 3rem;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+
+  .empty-icon { font-size: 32px; margin-bottom: 0.5rem; }
+
+  @media (max-width: 700px) {
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+    .charts { grid-template-columns: 1fr; }
+    header { padding: 0 1rem; }
+    .main { padding: 1.25rem 1rem; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">BUG / TICKET</div>
+  <div class="subtitle">期限切れチケット管理ダッシュボード</div>
+</header>
+
+<div class="main">
+
+  <!-- Upload -->
+  <div class="upload-section">
+    <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()"
+      ondragover="event.preventDefault();this.classList.add('drag')"
+      ondragleave="this.classList.remove('drag')"
+      ondrop="event.preventDefault();this.classList.remove('drag');handleFiles(event.dataTransfer.files)">
+      <div class="upload-icon">📂</div>
+      <div class="upload-title">CSVファイルをアップロード</div>
+      <div class="upload-hint">複数店舗・複数期間のCSVをまとめてドロップ、またはクリックして選択</div>
+      <input type="file" id="fileInput" accept=".csv" multiple style="display:none" onchange="handleFiles(this.files)">
+    </div>
+
+    <div class="how-to">
+      <div class="step"><div class="step-num">1</div><div>ジムズ → データ取得 → <strong>チケット</strong></div></div>
+      <div class="step"><div class="step-num">2</div><div>抽出期間タイプ → <strong>チケット有効期限</strong></div></div>
+      <div class="step"><div class="step-num">3</div><div>期間を設定（100日以内で分割）</div></div>
+      <div class="step"><div class="step-num">4</div><div>全店舗CSVをまとめてアップロード</div></div>
+    </div>
+
+    <div class="file-tags" id="fileTags"></div>
+  </div>
+
+  <!-- Period filter -->
+  <div class="period-bar" id="periodBar" style="display:none">
+    <span class="period-label">表示期間：</span>
+    <button class="period-btn active" onclick="filterPeriod('all',this)">全期間</button>
+  </div>
+
+  <!-- Metrics -->
+  <div class="metrics">
+    <div class="metric">
+      <div class="metric-label">チケット総件数</div>
+      <div class="metric-value" id="m1">—</div>
+      <div class="metric-sub" id="m1s">店舗を選択してください</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">残枚数あり（失効）</div>
+      <div class="metric-value" id="m2">—</div>
+      <div class="metric-sub">使い切れず失効した件数</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">失効枚数合計</div>
+      <div class="metric-value" id="m3">—</div>
+      <div class="metric-sub">期限切れになった枚数</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">期限切れ利益合計</div>
+      <div class="metric-value profit" id="m4">—</div>
+      <div class="metric-sub">残枚数 × 1枚単価（推計）</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts">
+    <div class="chart-card">
+      <div class="chart-title">月別 失効枚数 / 利益推移</div>
+      <div style="position:relative;height:220px"><canvas id="monthChart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">店舗別 期限切れ利益</div>
+      <div style="position:relative;height:220px"><canvas id="storeChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="table-card">
+    <div class="table-header">
+      <div class="tabs">
+        <button class="tab active" onclick="sw('detail',this)">顧客別明細</button>
+        <button class="tab" onclick="sw('store',this)">店舗別集計</button>
+        <button class="tab" onclick="sw('monthly',this)">月別集計</button>
+      </div>
+      <div class="filter-row">
+        <select class="filter-select" id="storeFilter" onchange="renderTables()">
+          <option value="">全店舗</option>
+        </select>
+        <select class="filter-select" id="remainFilter" onchange="renderTables()">
+          <option value="">全チケット</option>
+          <option value="remain">残枚数ありのみ</option>
+        </select>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <div id="tab-detail">
+        <table>
+          <thead><tr><th>店舗</th><th>顧客名</th><th>コース</th><th>購入</th><th>残枚数</th><th>有効期限</th><th>購入金額</th><th>期限切れ利益</th></tr></thead>
+          <tbody id="detailBody">
+            <tr><td colspan="8"><div class="empty-state"><div class="empty-icon">📋</div>CSVをアップロードするとデータが表示されます</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="tab-store" style="display:none">
+        <table>
+          <thead><tr><th>店舗</th><th>件数</th><th>残枚数あり</th><th>失効枚数合計</th><th>期限切れ利益合計</th></tr></thead>
+          <tbody id="storeBody"></tbody>
+        </table>
+      </div>
+      <div id="tab-monthly" style="display:none">
+        <table>
+          <thead><tr><th>年月</th><th>件数</th><th>残枚数あり</th><th>失効枚数合計</th><th>期限切れ利益合計</th></tr></thead>
+          <tbody id="monthBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const COLORS = ['#2d5a3d','#1a6b8a','#8a4a1a','#6b1a6b','#8a7a1a','#1a4a6b','#5a3d2d','#3d5a2d','#6b1a3d','#2d3d5a'];
+let storeColorMap = {}, colorIdx = 0;
+function sc(s) { if (!storeColorMap[s]) storeColorMap[s] = COLORS[colorIdx++ % COLORS.length]; return storeColorMap[s]; }
+
+let allData = [];
+let filteredData = [];
+let currentPeriod = 'all';
+let mc1 = null, mc2 = null;
+
+function parseCSV(text) {
+  const lines = text.trim().split('\n');
+  const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g,''));
+  return lines.slice(1).filter(l => l.trim()).map(line => {
+    const cols = []; let cur = '', inQ = false;
+    for (let c of line) {
+      if (c === '"') inQ = !inQ;
+      else if (c === ',' && !inQ) { cols.push(cur); cur = ''; }
+      else cur += c;
+    }
+    cols.push(cur);
+    const obj = {};
+    headers.forEach((h,i) => obj[h] = (cols[i]||'').trim().replace(/^"|"$/g,''));
+    return obj;
+  });
+}
+
+function handleFiles(files) {
+  files = Array.from(files);
+  let loaded = 0, results = [];
+  storeColorMap = {}; colorIdx = 0;
+
+  files.forEach((file, idx) => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const rows = parseCSV(e.target.result);
+      rows.forEach(r => { r['_store'] = r['店舗 名前'] || file.name.replace('.csv',''); });
+      results[idx] = rows;
+      if (++loaded === files.length) {
+        allData = results.flat().map(r => {
+          const qty = parseInt(r['購入枚数'])||0;
+          const remain = parseInt(r['残枚数'])||0;
+          const price = parseInt(r['価格'])||0;
+          const profit = qty > 0 ? Math.round(remain * price / qty) : 0;
+          const exp = r['有効期限'] ? new Date(r['有効期限']) : null;
+          const ymKey = exp ? exp.getFullYear()+'-'+String(exp.getMonth()+1).padStart(2,'0') : '—';
+          const ymLabel = exp ? exp.getFullYear()+'年'+(exp.getMonth()+1)+'月' : '—';
+          return { ...r, qty, remain, price, profit, ymKey, ymLabel };
+        });
+        currentPeriod = 'all';
+        filteredData = allData;
+        setupUI(files);
+        renderAll();
+      }
+    };
+    reader.readAsText(file, 'UTF-8');
+  });
+}
+
+function setupUI(files) {
+  // ファイルタグ
+  const stores = [...new Set(allData.map(r => r['_store']))].sort();
+  document.getElementById('fileTags').innerHTML = stores.map(s =>
+    `<div class="file-tag"><span class="tag-dot" style="background:${sc(s)}"></span>${s}</div>`
+  ).join('');
+
+  // 期間フィルターボタン
+  const months = [...new Set(allData.map(r => r.ymKey))].filter(k=>k!=='—').sort();
+  const bar = document.getElementById('periodBar');
+  bar.style.display = 'flex';
+  bar.innerHTML = `<span class="period-label">表示期間：</span>
+    <button class="period-btn active" onclick="filterPeriod('all',this)">全期間</button>` +
+    months.map(m => {
+      const [y, mo] = m.split('-');
+      return `<button class="period-btn" onclick="filterPeriod('${m}',this)">${parseInt(mo)}月</button>`;
+    }).join('');
+
+  // 店舗フィルター
+  const sel = document.getElementById('storeFilter');
+  sel.innerHTML = '<option value="">全店舗</option>' +
+    stores.map(s => `<option value="${s}">${s.replace('BUG ','')}</option>`).join('');
+}
+
+function filterPeriod(period, el) {
+  currentPeriod = period;
+  document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  filteredData = period === 'all' ? allData : allData.filter(r => r.ymKey === period);
+  renderAll();
+}
+
+function getDisplayData() {
+  let data = filteredData;
+  const storeF = document.getElementById('storeFilter').value;
+  const remainF = document.getElementById('remainFilter').value;
+  if (storeF) data = data.filter(r => r['_store'] === storeF);
+  if (remainF === 'remain') data = data.filter(r => r.remain > 0);
+  return data;
+}
+
+function renderAll() {
+  renderMetrics();
+  renderCharts();
+  renderTables();
+}
+
+function renderMetrics() {
+  const data = filteredData;
+  const totalCount = data.length;
+  const remainCount = data.filter(r => r.remain > 0).length;
+  const totalRemain = data.reduce((s,r) => s+r.remain, 0);
+  const totalProfit = data.reduce((s,r) => s+r.profit, 0);
+  const stores = new Set(data.map(r => r['_store'])).size;
+
+  document.getElementById('m1').textContent = totalCount.toLocaleString() + ' 件';
+  document.getElementById('m1s').textContent = stores + ' 店舗合計';
+  document.getElementById('m2').textContent = remainCount + ' 件';
+  document.getElementById('m3').textContent = totalRemain + ' 枚';
+  document.getElementById('m4').textContent = totalProfit.toLocaleString() + ' 円';
+}
+
+function renderCharts() {
+  const data = filteredData;
+
+  // 月別
+  const monthMap = {};
+  data.forEach(r => {
+    if (!monthMap[r.ymKey]) monthMap[r.ymKey] = { label: r.ymLabel, remain: 0, profit: 0 };
+    monthMap[r.ymKey].remain += r.remain;
+    monthMap[r.ymKey].profit += r.profit;
+  });
+  const mKeys = Object.keys(monthMap).filter(k=>k!=='—').sort();
+
+  if (mc1) mc1.destroy();
+  mc1 = new Chart(document.getElementById('monthChart'), {
+    data: {
+      labels: mKeys.map(k => { const [y,m]=k.split('-'); return parseInt(m)+'月'; }),
+      datasets: [
+        { type:'bar', label:'失効枚数', data: mKeys.map(k=>monthMap[k].remain), backgroundColor:'#2d5a3d', borderRadius:3, yAxisID:'y1' },
+        { type:'line', label:'利益（円）', data: mKeys.map(k=>monthMap[k].profit), borderColor:'#8a7a1a', borderWidth:2, pointBackgroundColor:'#8a7a1a', tension:0.3, fill:false, yAxisID:'y2' }
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:false } },
+      scales:{
+        x:{ ticks:{autoSkip:false,font:{size:11},color:'#7a7870'}, grid:{display:false} },
+        y1:{ position:'left', ticks:{font:{size:11},color:'#2d5a3d'}, grid:{color:'rgba(0,0,0,0.05)'}, title:{display:true,text:'枚',color:'#7a7870',font:{size:10}} },
+        y2:{ position:'right', ticks:{font:{size:11},color:'#8a7a1a',callback:v=>v>=1000?(v/1000).toFixed(0)+'k':v}, grid:{display:false}, title:{display:true,text:'利益',color:'#7a7870',font:{size:10}} }
+      }
+    }
+  });
+
+  // 店舗別
+  const storeMap = {};
+  data.forEach(r => {
+    const s = r['_store'];
+    if (!storeMap[s]) storeMap[s] = { profit: 0 };
+    storeMap[s].profit += r.profit;
+  });
+  const sKeys = Object.keys(storeMap).sort((a,b) => storeMap[b].profit - storeMap[a].profit);
+
+  if (mc2) mc2.destroy();
+  mc2 = new Chart(document.getElementById('storeChart'), {
+    type: 'bar',
+    data: {
+      labels: sKeys.map(s => s.replace('BUG ','')),
+      datasets: [{ data: sKeys.map(s => storeMap[s].profit), backgroundColor: sKeys.map(s => sc(s)), borderRadius: 3 }]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks:{ font:{size:11},color:'#7a7870',callback:v=>v>=1000?(v/1000).toFixed(0)+'k':v }, grid:{color:'rgba(0,0,0,0.05)'} },
+        y: { ticks:{ font:{size:11},color:'#7a7870' }, grid:{display:false} }
+      }
+    }
+  });
+}
+
+function renderTables() {
+  const data = getDisplayData();
+
+  // 明細
+  const sorted = [...data].sort((a,b) => b.remain - a.remain || b.profit - a.profit);
+  document.getElementById('detailBody').innerHTML = sorted.length ? sorted.map(r => `
+    <tr>
+      <td><span class="store-dot" style="background:${sc(r['_store'])}"></span>${r['_store'].replace('BUG ','')}</td>
+      <td>${r['顧客 名前']||''}</td>
+      <td style="font-size:12px;color:#7a7870;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${(r['名前']||'').replace('◆','').trim()}</td>
+      <td style="text-align:right;font-family:var(--mono)">${r.qty}</td>
+      <td style="text-align:right">${r.remain>0?`<span class="badge-danger">${r.remain} 枚</span>`:`<span class="badge-neutral">0</span>`}</td>
+      <td style="font-size:12px;color:#7a7870;font-family:var(--mono)">${r['有効期限']||''}</td>
+      <td style="text-align:right;font-family:var(--mono)">${r.price>0?r.price.toLocaleString()+'円':'—'}</td>
+      <td style="text-align:right" class="${r.profit>0?'profit-cell':''}">${r.profit>0?r.profit.toLocaleString()+'円':'—'}</td>
+    </tr>
+  `).join('') : `<tr><td colspan="8"><div class="empty-state">該当するデータがありません</div></td></tr>`;
+
+  // 店舗別
+  const storeMap = {};
+  data.forEach(r => {
+    const s = r['_store'];
+    if (!storeMap[s]) storeMap[s] = { count:0, remainCount:0, remain:0, profit:0 };
+    storeMap[s].count++;
+    if (r.remain>0) storeMap[s].remainCount++;
+    storeMap[s].remain += r.remain;
+    storeMap[s].profit += r.profit;
+  });
+  const sKeys = Object.keys(storeMap).sort((a,b) => storeMap[b].profit - storeMap[a].profit);
+  document.getElementById('storeBody').innerHTML = sKeys.map(s => {
+    const v = storeMap[s];
+    return `<tr>
+      <td><span class="store-dot" style="background:${sc(s)}"></span>${s.replace('BUG ','')}</td>
+      <td style="text-align:right;font-family:var(--mono)">${v.count} 件</td>
+      <td style="text-align:right">${v.remainCount>0?`<span class="badge-danger">${v.remainCount} 件</span>`:`<span class="badge-neutral">0</span>`}</td>
+      <td style="text-align:right;font-family:var(--mono)">${v.remain} 枚</td>
+      <td style="text-align:right" class="${v.profit>0?'profit-cell':''}">${v.profit>0?v.profit.toLocaleString()+' 円':'—'}</td>
+    </tr>`;
+  }).join('');
+
+  // 月別
+  const monthMap = {};
+  data.forEach(r => {
+    if (!monthMap[r.ymKey]) monthMap[r.ymKey] = { label:r.ymLabel, count:0, remainCount:0, remain:0, profit:0 };
+    monthMap[r.ymKey].count++;
+    if (r.remain>0) monthMap[r.ymKey].remainCount++;
+    monthMap[r.ymKey].remain += r.remain;
+    monthMap[r.ymKey].profit += r.profit;
+  });
+  const mKeys = Object.keys(monthMap).filter(k=>k!=='—').sort();
+  document.getElementById('monthBody').innerHTML = mKeys.map(k => {
+    const v = monthMap[k];
+    return `<tr>
+      <td style="font-family:var(--mono)">${v.label}</td>
+      <td style="text-align:right;font-family:var(--mono)">${v.count} 件</td>
+      <td style="text-align:right">${v.remainCount>0?`<span class="badge-danger">${v.remainCount} 件</span>`:`<span class="badge-neutral">0</span>`}</td>
+      <td style="text-align:right;font-family:var(--mono)">${v.remain} 枚</td>
+      <td style="text-align:right" class="${v.profit>0?'profit-cell':''}">${v.profit>0?v.profit.toLocaleString()+' 円':'—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+function sw(tab, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  ['detail','store','monthly'].forEach(t => {
+    document.getElementById('tab-'+t).style.display = t===tab ? '' : 'none';
+  });
+}
+</script>
+</body>
+</html>
